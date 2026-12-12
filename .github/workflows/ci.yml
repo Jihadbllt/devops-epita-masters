@@ -9,6 +9,32 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
-      - run: echo "Jihad Ballout"
-      - run: echo "My variable is ${{ vars.VARIABLE_1 }}"
-      - run: echo "My secret is ${{ secrets.SECRET_1 }}"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+          .venv/bin/python -m unittest discover -s tests -v
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE: ${{ vars.DOCKERHUB_USERNAME }}/epita-flask:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Build image tagged with commit SHA
+        run: docker build -t "$IMAGE" .
+
+      - name: Log in to Docker Hub
+        run: echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ vars.DOCKERHUB_USERNAME }}" --password-stdin
+
+      - name: Push image
+        run: docker push "$IMAGE"
+
+      - name: Pull image and show digest
+        run: |
+          docker rmi "$IMAGE"
+          docker pull "$IMAGE"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE"
